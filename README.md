@@ -1,0 +1,39 @@
+# gx extensions
+
+The catalog for gx's Extensions panel. `index.json` is what the **Browse** tab of the Extensions panel lists. gx reads it from GitHub, so a merged pull request shows up for everyone without a release. A copy is built into gx for when GitHub can't be reached.
+
+## Adding an extension
+
+Add an object to `extensions`:
+
+```json
+{
+  "id": "my-tool",
+  "name": "My Tool",
+  "description": "One sentence on what it lets the agent do.",
+  "author": "you",
+  "needs": ["npx"],
+  "homepage": "https://github.com/you/my-tool",
+  "server": { "command": "npx", "args": ["-y", "my-tool-mcp"] }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Letters, digits, `-` and `_`. It becomes the server's name in `~/.gx/mcp.json` and its folder name |
+| `name`, `description` | Shown in the list |
+| `author`, `homepage` | Optional. `homepage` shows as a "source" link |
+| `needs` | Programs that must be on `PATH` (`npx`, `uvx`, `python3`…). Install stays off until they are |
+| `server` | The `mcpServers` entry, in the same format as Claude Desktop, Cursor and Claude Code use (`command`/`args`/`env`, or `url`/`headers` for a remote server). `{dir}` stands for `~/.gx/extensions/<id>` |
+| `files` | Optional. Paths in this repository to copy into `{dir}`, for extensions whose code lives here, under `extensions/<id>/` |
+| `reviewed` | Set by maintainers only, after reading the code |
+
+Leave secrets as empty strings in `env` or `headers` (`"API_KEY": ""`). gx tells the user to fill them in after installing.
+
+Before opening the pull request, check that `index.json` is valid JSON (`python3 -m json.tool index.json`) and, for an extension with code here, that it answers `tools/list` over stdin:
+
+```bash
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | python3 extensions/<id>/server.py
+```
+
+Extensions run on people's Macs with their permissions. Keep the code readable, and don't download or run anything that isn't in the pull request.
