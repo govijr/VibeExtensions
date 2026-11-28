@@ -26,7 +26,7 @@ Add an object to `extensions`:
 | `needs` | Programs that must be on `PATH` (`npx`, `uvx`, `python3`…). Install stays off until they are |
 | `server` | The `mcpServers` entry, in the same format as Claude Desktop, Cursor and Claude Code use (`command`/`args`/`env`, or `url`/`headers` for a remote server). `{dir}` stands for `~/.gx/extensions/<id>` |
 | `files` | Optional. Paths in this repository to copy into `{dir}`, for extensions whose code lives here, under `extensions/<id>/` |
-| `panel` | Optional. A page gx shows in a dock: `{"command": …, "args": ["{dir}/server.py", "--panel", "{port}"]}`. gx runs it when you press Open and shows what it serves on `127.0.0.1:{port}` (the port is also in `GX_PANEL_PORT`) |
+| `panel` | Optional. A page gx shows in a dock: `{"command": …, "args": ["{dir}/server.py", "--panel", "{port}"]}`. gx runs it when you press Open and shows what it serves on `127.0.0.1:{port}` (the port is also in `GX_PANEL_PORT`). Style the page with gx's `--gx-*` CSS variables (`--gx-bg`, `--gx-text`, `--gx-accent`, `--gx-font-size`, …; see gx's docs/extensions.md) so it matches the app's theme |
 | `reviewed` | Set by maintainers only, after reading the code |
 
 Leave secrets as empty strings in `env` or `headers` (`"API_KEY": ""`). gx tells the user to fill them in after installing.

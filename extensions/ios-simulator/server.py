@@ -188,27 +188,33 @@ def answer(msg):
 PAGE = r"""<!doctype html>
 <html><head><meta charset="utf-8"><title>iOS Simulator</title>
 <style>
-  :root { --ink:#1d1d1f; --body:#3a3a3c; --muted:#8a8a8e; --faint:#c7c7cc; --line:#ebebef; --soft:#f5f5f7; --accent:#4a6cf7; --danger:#c0392b; }
+  /* gx fills in --gx-* with its theme; the fallbacks are for a plain browser. */
+  :root { --bg:var(--gx-bg,#fff); --surface:var(--gx-surface,#f5f5f7); --hover:var(--gx-hover,#f2f2f4); --border:var(--gx-border,#ebebef);
+          --text:var(--gx-text,#1d1d1f); --body:var(--gx-body,#3a3a3c); --muted:var(--gx-muted,#8a8a8e); --faint:var(--gx-faint,#c7c7cc);
+          --accent:var(--gx-accent,#4a6cf7); --on-accent:var(--gx-on-accent,#fff); --danger:var(--gx-danger,#c0392b);
+          --size:var(--gx-font-size,13px); --small:var(--gx-small,11.5px); --radius:var(--gx-radius,8px); }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
-  body { font:12.5px/1.4 -apple-system, system-ui, sans-serif; color:var(--body); background:#fff; display:flex; flex-direction:column; }
-  header, footer { display:flex; gap:6px; align-items:center; padding:8px 10px; flex-wrap:wrap; }
-  header { border-bottom:1px solid var(--line); }
-  footer { border-top:1px solid var(--line); }
-  select, input { font:inherit; color:var(--ink); border:1px solid var(--line); background:var(--soft); border-radius:7px; padding:5px 8px; min-width:0; }
+  body { font:var(--size)/1.4 var(--gx-font,-apple-system, system-ui, sans-serif); color:var(--body); background:var(--bg); display:flex; flex-direction:column; }
+  header, footer { display:flex; gap:6px; align-items:center; padding:0 0 8px; flex-wrap:wrap; }
+  footer { padding:8px 0 0; }
+  .row { display:flex; gap:6px; flex:1 1 200px; min-width:0; }
+  select, input { font:inherit; color:var(--text); border:1px solid var(--border); background:var(--surface); border-radius:var(--radius); padding:5px 9px; min-width:0; outline:none; }
+  input:focus, select:focus { border-color:var(--accent); }
+  input::placeholder { color:var(--faint); }
   input { flex:1; }
-  select { flex:1; max-width:260px; }
-  button { font:inherit; color:var(--ink); border:1px solid var(--line); background:#fff; border-radius:7px; padding:5px 10px; cursor:pointer; white-space:nowrap; }
-  button:hover { background:var(--soft); }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  button:disabled { color:var(--faint); cursor:default; background:#fff; }
-  main { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:12px; background:var(--soft); position:relative; }
-  #screen { max-width:100%; max-height:100%; border-radius:22px; box-shadow:0 0 0 1px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.08); background:#000; display:none; }
+  select { flex:1 1 140px; }
+  button { font:inherit; color:var(--body); border:0; background:transparent; border-radius:var(--radius); padding:5px 9px; cursor:pointer; white-space:nowrap; }
+  button:hover { background:var(--hover); color:var(--text); }
+  button.primary { background:var(--accent); color:var(--on-accent); }
+  button:disabled { color:var(--faint); cursor:default; background:transparent; }
+  main { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:12px; background:var(--surface); border-radius:calc(var(--radius) * 1.5); position:relative; }
+  #screen { max-width:100%; max-height:100%; border-radius:calc(var(--radius) * 3); box-shadow:0 0 0 1px var(--border); background:#000; display:none; }
   #screen.taps { cursor:pointer; }
   #note { color:var(--muted); text-align:center; max-width:320px; }
-  #status { color:var(--muted); font-size:11px; padding:0 10px 6px; min-height:17px; }
+  #status { color:var(--muted); font-size:var(--small); padding:6px 2px 0; min-height:calc(var(--small) * 1.4 + 6px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #status.bad { color:var(--danger); }
-  .grow { flex:1; }
+  body { padding:0 2px 2px; }
 </style></head><body>
 <header>
   <select id="device"></select>
@@ -219,10 +225,8 @@ PAGE = r"""<!doctype html>
 <main><img id="screen" alt=""><div id="note">Loading simulators…</div></main>
 <div id="status"></div>
 <footer>
-  <input id="url" placeholder="Open a URL or deep link">
-  <button id="open">Open</button>
-  <input id="bundle" placeholder="Launch a bundle ID, e.g. com.apple.Preferences">
-  <button id="launch">Launch</button>
+  <div class="row"><input id="url" placeholder="URL or deep link"><button id="open">Open</button></div>
+  <div class="row"><input id="bundle" placeholder="Bundle ID, e.g. com.apple.Preferences"><button id="launch">Launch</button></div>
 </footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -244,7 +248,7 @@ async function loadDevices() {
     sel.innerHTML = "";
     for (const d of devices) {
       const o = document.createElement("option");
-      o.value = d.udid; o.textContent = `${d.name} (${d.os})${d.state === "Booted" ? " - running" : ""}`;
+      o.value = d.udid; o.textContent = `${d.state === "Booted" ? "● " : ""}${d.name} · ${d.os}`;
       sel.appendChild(o);
     }
     sel.value = udid;
@@ -256,6 +260,7 @@ function render() {
   $("boot").disabled = !d || on || busy;
   $("shutdown").disabled = !on || busy;
   $("home").disabled = !on || !caps.idb;
+  $("home").title = caps.idb ? "Home" : "Needs idb";
   for (const id of ["open", "launch", "url", "bundle"]) $(id).disabled = !on;
   $("screen").classList.toggle("taps", !!caps.idb);
   if (!devices.length) { $("note").textContent = "No simulators. Add one in Xcode (Window > Devices and Simulators)."; }
@@ -296,7 +301,7 @@ $("open").onclick = openUrl; $("launch").onclick = launch;
 $("url").onkeydown = e => e.key === "Enter" && openUrl();
 $("bundle").onkeydown = e => e.key === "Enter" && launch();
 $("screen").onclick = e => {
-  if (!caps.idb) { status("Clicking needs idb: brew install idb-companion && pipx install fb-idb"); return; }
+  if (!caps.idb) { status("Watching only. To click and type here, install idb: brew install idb-companion && pipx install fb-idb"); return; }
   const r = e.target.getBoundingClientRect();
   api("/api/tap", { udid, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }).catch(err => status(err.message, true));
 };
