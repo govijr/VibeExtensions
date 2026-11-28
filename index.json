@@ -3,12 +3,13 @@
     {
       "id": "ios-simulator",
       "name": "iOS Simulator",
-      "description": "List, boot and screenshot iOS simulators, open URLs and launch apps on them.",
+      "description": "See a simulator's screen live in a panel, and let the agent boot, screenshot, open URLs and launch apps on it.",
       "author": "gx",
       "reviewed": true,
       "needs": ["python3", "xcrun"],
       "files": ["extensions/ios-simulator/server.py"],
-      "server": { "command": "python3", "args": ["{dir}/server.py"] }
+      "server": { "command": "python3", "args": ["{dir}/server.py"] },
+      "panel": { "command": "python3", "args": ["{dir}/server.py", "--panel", "{port}"] }
     },
     {
       "id": "memory",
