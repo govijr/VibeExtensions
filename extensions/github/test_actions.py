@@ -91,4 +91,24 @@ class Actions(unittest.TestCase):
         self.assertEqual(json.loads(run.call_args.kwargs['input']),{'body':body})
         self.assertNotIn(body,run.call_args.args[0])
 
+
+class SearchPagination(unittest.TestCase):
+    @patch.object(server,'repositories',return_value=['example/desk'])
+    @patch.object(server,'gh')
+    def test_large_lists_use_graphql_cursor_pagination(self,gh,repos):
+        def page(start,count,more):
+            return json.dumps({'data':{'search':{'nodes':[{'__typename':'PullRequest','number':n,'repository':{'nameWithOwner':'example/desk'},'labels':{'nodes':[]}} for n in range(start,start+count)],'pageInfo':{'hasNextPage':more,'endCursor':'next' if more else None}}}})
+        gh.side_effect=[page(1,100,True),page(101,50,False)]
+        data=server.search_items('prs','open','',150,False)
+        self.assertEqual(len(data['items']),150)
+        self.assertIn('after=next',gh.call_args.args)
+        self.assertIn('count=50',gh.call_args.args)
+        self.assertEqual(gh.call_count,2)
+
+    @patch.object(server,'repositories',return_value=['example/desk'])
+    @patch.object(server,'gh',return_value='{"errors":[{"message":"Quota exhausted"}]}')
+    def test_graphql_errors_are_visible(self,gh,repos):
+        with self.assertRaisesRegex(ValueError,'Quota exhausted'):
+            server.search_items('prs','open','',30,False)
+
 if __name__=='__main__': unittest.main()

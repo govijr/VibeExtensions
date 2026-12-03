@@ -98,38 +98,49 @@ def items(params):
 
 
 def search_items(kind, state, query, limit, refresh):
+    # Repeated repo qualifiers are ORed by GitHub. One GraphQL search avoids
+    # issuing dozens of REST searches against the shared 30/minute quota.
     repos = repositories(refresh)
-    groups = []
-    group = []
-    for repo in filter(SLUG.fullmatch, repos):
-        if group and sum(len(name) + 6 for name in group) + len(repo) + len(query) > 225:
-            groups.append(group)
-            group = []
-        group.append(repo)
-    if group:
-        groups.append(group)
-
-    def search(group):
-        fields = "number,title,state,author,labels,updatedAt,repository"
-        if kind == "prs":
-            fields += ",isDraft"
-        args = ["search", kind, "--limit", str(limit), "--sort", "updated", "--order", "desc", "--json", fields]
-        if state == "merged" and kind == "prs":
-            args += ["--merged"]
-        elif state in ("open", "closed"):
-            args += ["--state", state]
-        for repo in group:
-            args += ["--repo", repo]
-        if query:
-            args += ["--", query]
-        allowed = {slug.casefold() for slug in group}
-        return [row for row in json.loads(gh(*args))
-                if row["repository"]["nameWithOwner"].casefold() in allowed]
-
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        rows = [row for batch in pool.map(search, groups) for row in batch]
-    rows.sort(key=lambda row: row["updatedAt"], reverse=True)
-    return {"items": rows[:limit], "repositories": sum(map(len, groups))}
+    if not repos:
+        return {"items": [], "repositories": 0}
+    allowed = {repo.casefold() for repo in repos}
+    terms = [*("repo:" + repo for repo in repos), "is:pr" if kind == "prs" else "is:issue", "sort:updated-desc"]
+    if state != "all":
+        terms.append("is:" + state)
+    if query:
+        terms.append(query)
+    document = """query($q:String!,$count:Int!,$after:String){
+      search(query:$q,type:ISSUE,first:$count,after:$after){
+        pageInfo{hasNextPage endCursor}
+        nodes{__typename
+          ... on Issue{number title state updatedAt author{login} repository{nameWithOwner} labels(first:30){nodes{name}}}
+          ... on PullRequest{number title state isDraft updatedAt author{login} repository{nameWithOwner} labels(first:30){nodes{name}}}
+        }
+      }
+    }"""
+    rows, cursor = [], None
+    fetched = 0
+    while fetched < limit:
+        args = ["api", "graphql", "-f", "query=" + document, "-f", "q=" + " ".join(terms), "-F", "count=" + str(min(100, limit - fetched))]
+        if cursor:
+            args += ["-f", "after=" + cursor]
+        result = json.loads(gh(*args))
+        if result.get("errors"):
+            raise ValueError("; ".join(error.get("message", "GitHub search failed.") for error in result["errors"]))
+        page = result["data"]["search"]
+        nodes = page.get("nodes") or []
+        for row in nodes:
+            if not row or row.get("__typename") != ("PullRequest" if kind == "prs" else "Issue"):
+                continue
+            if row["repository"]["nameWithOwner"].casefold() in allowed:
+                row["labels"] = (row.get("labels") or {}).get("nodes", [])
+                rows.append(row)
+        fetched += len(nodes)
+        next_cursor = page["pageInfo"].get("endCursor")
+        if not nodes or not page["pageInfo"].get("hasNextPage") or not next_cursor or next_cursor == cursor:
+            break
+        cursor = next_cursor
+    return {"items": rows[:limit], "repositories": len(repos)}
 
 
 def identity(params):

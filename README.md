@@ -8,7 +8,7 @@ Uses your signed-in GitHub CLI account (`gh auth login`). Browse issues and pull
 
 Use **＋ New** to create an issue or a pull request against branches already pushed to GitHub (including draft PRs and fork branches). Detail views support comments, title/description editing, close/reopen, reviewer requests, and approval or request-changes reviews. **Merge** offers the repository’s allowed merge methods and asks for confirmation. Reviews and merges are bound to the displayed head commit; new commits require a refresh. GitHub enforces account permissions and branch protections. Successful writes invalidate cached lists and details. Tests mock all GitHub writes.
 
-The panel keeps results and details in memory for two minutes, reuses repository discovery for ten minutes, and warms the other tab in the background. Returning to a tab shows saved results immediately while older results update. **Refresh** fetches new results and rediscovers repositories. Closing the panel clears these caches.
+Each tab uses a single GraphQL search across the accessible repositories instead of issuing REST searches for each repository group. The panel keeps results and details in memory for two minutes, reuses repository discovery for ten minutes, and warms the other tab in the background. Returning to a tab shows saved results immediately while older results update. **Refresh** fetches new results and rediscovers repositories. Closing the panel clears these caches.
 
 Run its regression checks with `python3 -m unittest discover -s extensions/github -p 'test_*.py'`.
 

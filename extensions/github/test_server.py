@@ -57,9 +57,9 @@ class GitHubTests(unittest.TestCase):
 
     def gh(self, *args):
         self.calls.append(args)
-        if args[0] == "api":
+        if args[1] != "graphql":
             return "example/desk\nexample/help\nexample/desk\n"
-        return json.dumps([{"number": 7, "title": "Test", "repository": {"nameWithOwner": "example/desk"}, "updatedAt": "2026-12-01T12:00:00Z"}])
+        return json.dumps({"data":{"search":{"nodes":[{"__typename":"Issue" if any("is:issue" in arg for arg in args) else "PullRequest", "number":7,"title":"Test","repository":{"nameWithOwner":"example/desk"},"updatedAt":"2026-12-01T12:00:00Z"}],"pageInfo":{"hasNextPage":False}}}})
 
     @patch.object(server, "gh")
     def test_switching_tabs_reuses_repositories_and_both_lists(self, gh):
@@ -80,13 +80,13 @@ class GitHubTests(unittest.TestCase):
             server.items(params)
             server.items(params)
         self.assertEqual(len(self.calls), 6)
-        query = next(call for call in self.calls if "label:bug" in call)
-        self.assertEqual(query[-2:], ("--", "label:bug"))
+        query = next(call for call in self.calls if any("label:bug" in arg for arg in call))
+        self.assertTrue(any(arg.startswith("q=") and "label:bug" in arg for arg in query))
 
     @patch.object(server, "gh")
     def test_search_drops_items_outside_accessible_repositories(self, gh):
-        gh.side_effect = lambda *args: "example/desk\n" if args[0] == "api" else json.dumps([
-            {"repository": {"nameWithOwner": "foreign/repo"}, "updatedAt": "2026-12-01"}])
+        gh.side_effect = lambda *args: "example/desk\n" if args[1] != "graphql" else json.dumps({"data":{"search":{"nodes":[
+            {"__typename":"PullRequest", "repository":{"nameWithOwner":"foreign/repo"}}], "pageInfo":{"hasNextPage":False}}}})
         self.assertEqual(server.items({"query": "repo:foreign/repo"})["items"], [])
 
     @patch.object(server, "gh")
