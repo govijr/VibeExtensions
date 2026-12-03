@@ -157,7 +157,69 @@ function paintDetail(item) {
     branch.textContent = item.head + " → " + item.base;
     $("detail-meta").append(branch);
   }
-  $("detail-body").textContent = item.body === undefined ? "" : item.body || "No description provided.";
+  const body = $("detail-body");
+  body.classList.toggle("formatted", Boolean(item.bodyHtml));
+  if (item.bodyHtml) body.replaceChildren(formattedBody(item.bodyHtml));
+  else body.textContent = item.body === undefined ? "" : item.body || "No description provided.";
+}
+
+function formattedBody(html) {
+  // Parse in an inert template, then copy only presentation elements into
+  // the live page. Never copy GitHub content's attributes or active media.
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const allowed = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI", "PRE", "CODE", "BLOCKQUOTE", "STRONG", "B", "EM", "I", "DEL", "S", "BR", "HR", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "DETAILS", "SUMMARY", "KBD"]);
+  const blocked = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "SVG", "MATH", "FORM", "INPUT", "BUTTON", "VIDEO", "AUDIO"]);
+  function copy(node) {
+    if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.textContent);
+    const fragment = document.createDocumentFragment();
+    if (node.nodeType !== Node.ELEMENT_NODE || blocked.has(node.tagName)) return fragment;
+    if (node.tagName === "IMG") {
+      const image = document.createElement("button");
+      image.type = "button";
+      image.className = "attachment";
+      image.textContent = node.getAttribute("alt") || "View attachment on GitHub";
+      image.addEventListener("click", () => $("open-github").click());
+      return image;
+    }
+    let element = allowed.has(node.tagName) ? document.createElement(node.tagName.toLowerCase()) : fragment;
+    if (node.tagName === "A") {
+      try {
+        const url = new URL(node.getAttribute("href"), "https://github.com/");
+        if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) {
+          element = document.createElement("a");
+          element.href = url.href;
+          element.addEventListener("click", async (event) => {
+            event.preventDefault();
+            const current = selected;
+            try { await openLink({ url: url.href }); }
+            catch (error) {
+              if (selected !== current) return;
+              $("detail-status").classList.add("error");
+              $("detail-status").textContent = error.message;
+            }
+          });
+        }
+      } catch (_) { /* Keep the label of an invalid link as plain text. */ }
+    }
+    for (const child of node.childNodes) element.append(copy(child));
+    if (node.tagName === "TABLE") {
+      const scroll = document.createElement("div");
+      scroll.className = "table-scroll";
+      scroll.append(element);
+      return scroll;
+    }
+    return element;
+  }
+  const body = document.createDocumentFragment();
+  for (const child of template.content.childNodes) body.append(copy(child));
+  return body;
+}
+
+async function openLink(params) {
+  const response = await fetch("/open", { method: "POST", headers: { "X-GX-Panel": "github", "Content-Type": "application/json" }, body: JSON.stringify(params) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Couldn’t open GitHub.");
 }
 
 async function showDetail(item, forKind, force = false) {
@@ -219,9 +281,7 @@ $("open-github").addEventListener("click", async () => {
   opening = true;
   $("open-github").disabled = true;
   try {
-    const response = await fetch("/open", { method: "POST", headers: { "X-GX-Panel": "github", "Content-Type": "application/json" }, body: JSON.stringify({ kind: current.kind, repo: current.item.repository.nameWithOwner, number: current.item.number }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Couldn’t open GitHub.");
+    await openLink({ kind: current.kind, repo: current.item.repository.nameWithOwner, number: current.item.number });
   } catch (error) {
     if (selected !== current) return;
     $("detail-status").classList.add("error");

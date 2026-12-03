@@ -132,8 +132,9 @@ def detail(params):
     kind, repo, number = identity(params)
     def load():
         resource = "pulls" if kind == "prs" else "issues"
-        data = json.loads(gh("api", "--hostname", "github.com", f"repos/{repo}/{resource}/{number}"))
+        data = json.loads(gh("api", "--hostname", "github.com", "-H", "Accept: application/vnd.github.full+json", f"repos/{repo}/{resource}/{number}"))
         return {"title": data["title"], "number": data["number"], "body": data.get("body") or "",
+                "bodyHtml": data.get("body_html") or "",
                 "state": "merged" if data.get("merged") else data["state"],
                 "author": {"login": (data.get("user") or {}).get("login", "")},
                 "labels": data.get("labels", []), "updatedAt": data["updated_at"],
@@ -145,9 +146,16 @@ def detail(params):
 
 
 def open_item(params):
-    kind, repo, number = identity(params)
-    resource = "pull" if kind == "prs" else "issues"
-    url = f"https://github.com/{repo}/{resource}/{number}"
+    url = params.get("url")
+    if url is None:
+        kind, repo, number = identity(params)
+        resource = "pull" if kind == "prs" else "issues"
+        url = f"https://github.com/{repo}/{resource}/{number}"
+    if not isinstance(url, str) or len(url) > 4096 or re.search(r"[\x00-\x20\x7f]", url):
+        raise ValueError("Invalid link.")
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Only web links can be opened.")
     if sys.platform == "win32":
         os.startfile(url)
     else:

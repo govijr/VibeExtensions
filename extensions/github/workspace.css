@@ -72,5 +72,25 @@ h1 { font-size: 1.3em; line-height: 1.45; font-weight: 500; margin: .6em 0; over
 #detail-status { color: var(--muted); font-size: var(--gx-small, 11.5px); margin-top: 1.4em; overflow-wrap: anywhere; }
 .description { border-top: 1px solid var(--line); padding-top: 1.3em; margin-top: 1em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 .description:empty { display: none; }
+.description.formatted { white-space: normal; }
+.description > :first-child { margin-top: 0; }
+.description h1, .description h2, .description h3, .description h4, .description h5, .description h6 { font-size: 1.05em; font-weight: 600; margin: 1.6em 0 .6em; }
+.description p { margin: .8em 0; }
+.description ul, .description ol { padding-left: 1.6em; }
+.description li + li { margin-top: .3em; }
+.description a { color: var(--accent); text-decoration: none; }
+.description a:hover { text-decoration: underline; }
+.description code, .description kbd { font-family: var(--gx-mono, ui-monospace, Menlo, monospace); font-size: .9em; background: var(--surface); padding: .15em .3em; border-radius: .3em; }
+.description pre { padding: .8em; background: var(--surface); border-radius: .5em; overflow-x: auto; white-space: pre; }
+.description pre code { padding: 0; background: transparent; }
+.description blockquote { color: var(--muted); border-left: 2px solid var(--line); margin: 1em 0; padding-left: 1em; }
+.description hr { border: 0; border-top: 1px solid var(--line); margin: 1.5em 0; }
+.description .table-scroll { overflow-x: auto; margin: 1em 0; }
+.description table { border-collapse: collapse; font-size: .92em; width: 100%; }
+.description th, .description td { padding: .5em .7em; border: 1px solid var(--line); text-align: left; }
+.description th { background: var(--surface); font-weight: 500; }
+.description summary { cursor: pointer; color: var(--muted); }
+.description .attachment { font: inherit; color: var(--accent); border: 0; background: var(--surface); border-radius: .4em; padding: .5em .7em; margin: .3em 0; text-align: left; }
+.detail-meta { overflow-wrap: anywhere; }
 @media (max-width: 350px) { .workspace { padding-inline: .3em; } .row { gap: .45em; } .metrics { font-size: .8em; } .tabs button { padding-inline: .5em; } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

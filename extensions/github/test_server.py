@@ -91,7 +91,7 @@ class GitHubTests(unittest.TestCase):
 
     @patch.object(server, "gh")
     def test_details_are_cached_and_preserve_body_as_text(self, gh):
-        gh.return_value = json.dumps({"title": "Example", "number": 7, "body": "<script>unsafe()</script>", "state": "closed", "merged": True,
+        gh.return_value = json.dumps({"title": "Example", "number": 7, "body": "<script>unsafe()</script>", "body_html": "<p>Description</p>", "state": "closed", "merged": True,
                                     "user": {"login": "tester"}, "updated_at": "2026-12-01", "head": {"ref": "fix"}, "base": {"ref": "main"}})
         params = {"kind": "prs", "repo": "example/desk", "number": "7"}
         result = server.detail(params)
@@ -99,6 +99,8 @@ class GitHubTests(unittest.TestCase):
         self.assertEqual(gh.call_count, 1)
         self.assertEqual(result["state"], "merged")
         self.assertEqual(result["body"], "<script>unsafe()</script>")
+        self.assertEqual(result["bodyHtml"], "<p>Description</p>")
+        self.assertIn("Accept: application/vnd.github.full+json", gh.call_args.args)
         self.assertEqual(gh.call_args.args[-1], "repos/example/desk/pulls/7")
 
     @patch.object(server.subprocess, "run")
@@ -111,6 +113,17 @@ class GitHubTests(unittest.TestCase):
                        {"kind": "issues", "repo": "a/b", "number": "-1"}, {"kind": "prs", "repo": [], "number": 7}):
             with self.assertRaises(ValueError):
                 server.open_item(params)
+        self.assertEqual(run.call_count, 1)
+
+    @patch.object(server.subprocess, "run")
+    @patch.object(server.sys, "platform", "darwin")
+    def test_description_links_only_open_web_urls(self, run):
+        run.return_value.returncode = 0
+        server.open_item({"url": "https://github.com/example/desk/releases"})
+        self.assertEqual(run.call_args.args[0], ["open", "https://github.com/example/desk/releases"])
+        for url in ("javascript:alert(1)", "file:///etc/passwd", "https://user:secret@example.com", "https://example.com\n--args", "--help", 5):
+            with self.assertRaises(ValueError):
+                server.open_item({"url": url})
         self.assertEqual(run.call_count, 1)
 
     def test_invalid_filters_are_rejected_before_network_access(self):
