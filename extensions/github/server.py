@@ -1,15 +1,63 @@
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+
+class Cache:
+    """Bounded TTL cache; concurrent requests for the same key share one load."""
+    def __init__(self, ttl, capacity=128):
+        self.ttl = ttl
+        self.capacity = capacity
+        self.values = OrderedDict()
+        self.pending = {}
+        self.lock = threading.Lock()
+
+    def get(self, key, load, refresh=False):
+        with self.lock:
+            cached = self.values.get(key)
+            if not refresh and cached and time.monotonic() - cached[0] < self.ttl:
+                self.values.move_to_end(key)
+                return cached[1]
+            future = self.pending.get(key)
+            owner = future is None
+            if owner:
+                future = self.pending[key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            value = load()
+        except BaseException as error:
+            with self.lock:
+                self.pending.pop(key, None)
+            future.set_exception(error)
+            raise
+        with self.lock:
+            self.values[key] = (time.monotonic(), value)
+            self.values.move_to_end(key)
+            while len(self.values) > self.capacity:
+                self.values.popitem(last=False)
+            self.pending.pop(key, None)
+        future.set_result(value)
+        return value
+
+
+REPOSITORIES = Cache(600, 1)
+LISTS = Cache(120)
+DETAILS = Cache(120)
+
 
 def gh(*args):
     proc = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=40)
@@ -17,16 +65,28 @@ def gh(*args):
         raise ValueError(proc.stderr.strip() or "GitHub CLI failed.")
     return proc.stdout
 
+def repositories(refresh=False):
+    def load():
+        names = gh("api", "--hostname", "github.com", "--paginate",
+                   "user/repos?per_page=100&affiliation=owner,collaborator,organization_member",
+                   "--jq", ".[].full_name").splitlines()
+        return list(dict.fromkeys(name for name in names if SLUG.fullmatch(name)))
+    return REPOSITORIES.get("github.com", load, refresh)
+
+
 def items(params):
     kind = params.get("kind", "prs")
     state = params.get("state", "open")
-    if kind not in ("prs", "issues") or state not in ("open", "closed", "all", "merged"):
+    if kind not in ("prs", "issues") or state not in ("open", "closed", "all", "merged") or (kind == "issues" and state == "merged"):
         raise ValueError("Invalid list filters.")
     query = params.get("query", "").strip()[:150]
     limit = max(1, min(150, int(params.get("limit", 30))))
-    repos = gh("api", "--hostname", "github.com", "--paginate",
-               "user/repos?per_page=100&affiliation=owner,collaborator,organization_member",
-               "--jq", ".[].full_name").splitlines()
+    refresh = params.get("refresh") == "1"
+    return LISTS.get((kind, state, query, limit), lambda: search_items(kind, state, query, limit, refresh), refresh)
+
+
+def search_items(kind, state, query, limit, refresh):
+    repos = repositories(refresh)
     groups = []
     group = []
     for repo in filter(SLUG.fullmatch, repos):
@@ -59,6 +119,45 @@ def items(params):
     rows.sort(key=lambda row: row["updatedAt"], reverse=True)
     return {"items": rows[:limit], "repositories": sum(map(len, groups))}
 
+
+def identity(params):
+    kind, repo = params.get("kind", ""), params.get("repo", "")
+    number = str(params.get("number", ""))
+    if kind not in ("prs", "issues") or not isinstance(repo, str) or not SLUG.fullmatch(repo) or not re.fullmatch(r"[1-9][0-9]{0,9}", number):
+        raise ValueError("Invalid GitHub item.")
+    return kind, repo, number
+
+
+def detail(params):
+    kind, repo, number = identity(params)
+    def load():
+        resource = "pulls" if kind == "prs" else "issues"
+        data = json.loads(gh("api", "--hostname", "github.com", f"repos/{repo}/{resource}/{number}"))
+        return {"title": data["title"], "number": data["number"], "body": data.get("body") or "",
+                "state": "merged" if data.get("merged") else data["state"],
+                "author": {"login": (data.get("user") or {}).get("login", "")},
+                "labels": data.get("labels", []), "updatedAt": data["updated_at"],
+                "repository": {"nameWithOwner": repo}, "isDraft": data.get("draft", False),
+                "base": data.get("base", {}).get("ref"), "head": data.get("head", {}).get("ref"),
+                "additions": data.get("additions"), "deletions": data.get("deletions"),
+                "comments": data.get("comments", 0)}
+    return DETAILS.get((kind, repo.casefold(), number), load, params.get("refresh") == "1")
+
+
+def open_item(params):
+    kind, repo, number = identity(params)
+    resource = "pull" if kind == "prs" else "issues"
+    url = f"https://github.com/{repo}/{resource}/{number}"
+    if sys.platform == "win32":
+        os.startfile(url)
+    else:
+        command = "open" if sys.platform == "darwin" else "xdg-open"
+        process = subprocess.run([command, url], capture_output=True, text=True, timeout=10)
+        if process.returncode:
+            raise ValueError(process.stderr.strip() or "Couldn’t open the browser.")
+    return {"opened": True}
+
+
 class Panel(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -68,12 +167,13 @@ class Panel(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         url = urlsplit(self.path)
-        if url.path == "/items":
+        if url.path in ("/items", "/detail"):
             if self.headers.get("X-GX-Panel") != "github":
                 self.send_error(403)
                 return
             try:
-                body = items({key: values[-1] for key, values in parse_qs(url.query).items()})
+                load = items if url.path == "/items" else detail
+                body = load({key: values[-1] for key, values in parse_qs(url.query).items()})
                 self.reply(200, "application/json", json.dumps(body).encode())
             except (ValueError, OSError, subprocess.TimeoutExpired) as error:
                 self.reply(502, "application/json", json.dumps({"error": str(error)}).encode())
@@ -85,6 +185,26 @@ class Panel(BaseHTTPRequestHandler):
             return
         file, mime = assets[url.path]
         self.reply(200, mime, (ROOT / file).read_bytes())
+
+    def do_POST(self):
+        # A custom header and exact host check keep other sites from using
+        # this local endpoint to launch browser windows.
+        if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}" or self.headers.get("X-GX-Panel") != "github":
+            self.send_error(403)
+            return
+        if self.path != "/open":
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 2048:
+                raise ValueError("Invalid request size.")
+            params = json.loads(self.rfile.read(size))
+            if not isinstance(params, dict):
+                raise ValueError("Invalid request.")
+            self.reply(200, "application/json", json.dumps(open_item(params)).encode())
+        except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+            self.reply(400, "application/json", json.dumps({"error": str(error)}).encode())
 
     def reply(self, status, mime, body):
         self.send_response(status)

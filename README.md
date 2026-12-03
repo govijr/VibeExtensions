@@ -2,6 +2,14 @@
 
 The catalog for gx's Extensions panel. `index.json` is what the **Browse** tab of the Extensions panel lists. gx reads it from GitHub, so a merged pull request shows up for everyone without a release. A copy is built into gx for when GitHub can't be reached.
 
+## GitHub
+
+Uses your signed-in GitHub CLI account (`gh auth login`). Browse issues and pull requests across accessible repositories, search and filter each tab independently, and select a row to read its description. **Open in GitHub** opens that item in your system browser.
+
+The panel keeps results and details in memory for two minutes, reuses repository discovery for ten minutes, and warms the other tab in the background. Returning to a tab shows saved results immediately while older results update. **Refresh** fetches new results and rediscovers repositories. Closing the panel clears these caches.
+
+Run its regression checks with `python3 -m unittest discover -s extensions/github -p 'test_*.py'`.
+
 ## Adding an extension
 
 Add an object to `extensions`:

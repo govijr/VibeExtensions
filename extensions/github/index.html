@@ -9,18 +9,43 @@
 </head>
 <body>
 <main class="workspace">
-  <nav class="navigation" aria-label="GitHub views"><div class="tabs">
-    <button type="button" data-kind="prs" aria-pressed="true">Pull Requests</button>
-    <button type="button" data-kind="issues" aria-pressed="false">Issues</button>
-  </div></nav>
-  <form class="filters">
-    <div class="search-field"><input id="query" type="search" aria-label="Search GitHub" placeholder="Search across repositories" maxlength="150"><button class="search-submit">Search</button></div>
-    <select id="state" class="button" aria-label="State"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All states</option></select>
-    <button id="refresh" type="button" class="button">Refresh</button>
-  </form>
-  <div id="summary" class="list-summary" role="status"></div>
-  <ul id="items" class="items"></ul>
-  <button id="more" type="button" class="button more" hidden>Load more</button>
+  <section id="list-view" aria-label="GitHub activity">
+    <nav class="navigation" aria-label="GitHub views">
+      <div class="tabs">
+        <button type="button" data-kind="prs" aria-pressed="true">Pull requests</button>
+        <button type="button" data-kind="issues" aria-pressed="false">Issues</button>
+      </div>
+      <button id="refresh" type="button" class="icon-button" aria-label="Refresh GitHub activity" title="Refresh GitHub activity">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7M20 7l-2.3-2.3"/></svg>
+      </button>
+    </nav>
+    <form class="filters" role="search">
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="query" type="search" aria-label="Search GitHub" placeholder="Search across repositories…" maxlength="150">
+        <button type="submit" class="search-submit" aria-label="Search" title="Search">↵</button>
+      </div>
+      <select id="state" aria-label="State"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All states</option></select>
+    </form>
+    <div class="list-status"><span id="summary" role="status" aria-live="polite"></span><span id="activity" hidden><span class="spinner"></span> Updating</span></div>
+    <ul id="items" class="items" aria-label="Pull requests"></ul>
+    <div id="empty" class="empty" hidden></div>
+    <button id="more" type="button" class="button more" hidden>Load more</button>
+  </section>
+  <section id="detail-view" aria-label="GitHub item" hidden>
+    <div class="detail-toolbar">
+      <button id="back" type="button" class="button quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg><span>Pull requests</span></button>
+      <button id="open-github" type="button" class="button quiet">Open in GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4 10 14M10 4H4v16h16v-6"/></svg></button>
+    </div>
+    <div class="detail-content">
+      <div id="detail-repo" class="detail-repo"></div>
+      <h1 id="detail-title"></h1>
+      <div id="detail-meta" class="detail-meta"></div>
+      <div id="detail-status" role="status" aria-live="polite"></div>
+      <div id="detail-body" class="description"></div>
+      <button id="retry-detail" type="button" class="button" hidden>Try again</button>
+    </div>
+  </section>
 </main>
 </body>
 </html>
