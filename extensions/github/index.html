@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub</title>
+<link rel="stylesheet" href="workspace.css">
+<script defer src="workspace.js"></script>
+</head>
+<body>
+<main class="workspace">
+  <nav class="navigation" aria-label="GitHub views"><div class="tabs">
+    <button type="button" data-kind="prs" aria-pressed="true">Pull Requests</button>
+    <button type="button" data-kind="issues" aria-pressed="false">Issues</button>
+  </div></nav>
+  <form class="filters">
+    <div class="search-field"><input id="query" type="search" aria-label="Search GitHub" placeholder="Search across repositories" maxlength="150"><button class="search-submit">Search</button></div>
+    <select id="state" class="button" aria-label="State"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All states</option></select>
+    <button id="refresh" type="button" class="button">Refresh</button>
+  </form>
+  <div id="summary" class="list-summary" role="status"></div>
+  <ul id="items" class="items"></ul>
+  <button id="more" type="button" class="button more" hidden>Load more</button>
+</main>
+</body>
+</html>

@@ -1,6 +1,36 @@
 {
   "extensions": [
     {
+      "id": "github",
+      "name": "GitHub",
+      "description": "Browse issues and pull requests across the repositories available to your GitHub CLI account.",
+      "author": "gx",
+      "needs": [
+        "python3",
+        "gh"
+      ],
+      "files": [
+        "extensions/github/server.py",
+        "extensions/github/index.html",
+        "extensions/github/workspace.css",
+        "extensions/github/workspace.js"
+      ],
+      "server": {
+        "command": "python3",
+        "args": [
+          "{dir}/server.py"
+        ]
+      },
+      "panel": {
+        "command": "python3",
+        "args": [
+          "{dir}/server.py",
+          "--panel",
+          "{port}"
+        ]
+      }
+    },
+    {
       "id": "ios-simulator",
       "name": "iOS Simulator",
       "description": "See a simulator's screen live in a panel, and let the agent boot, screenshot, open URLs and launch apps on it.",
