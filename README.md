@@ -1,6 +1,6 @@
-# gx extensions
+# Vibe Extensions
 
-The catalog for gx's Extensions panel. `index.json` is what the **Browse** tab of the Extensions panel lists. gx reads it from GitHub, so a merged pull request shows up for everyone without a release. A copy is built into gx for when GitHub can't be reached.
+The catalog for Vibe's Extensions panel. `index.json` is what the **Browse** tab of the Extensions panel lists. gx reads it from GitHub, so a merged pull request shows up for everyone without a release. A copy is built into gx for when GitHub can't be reached.
 
 ## GitHub
 
