@@ -24,9 +24,11 @@ class Cache:
         self.values = OrderedDict()
         self.pending = {}
         self.lock = threading.Lock()
+        self.generation = 0
 
     def get(self, key, load, refresh=False):
         with self.lock:
+            generation = self.generation
             cached = self.values.get(key)
             if not refresh and cached and time.monotonic() - cached[0] < self.ttl:
                 self.values.move_to_end(key)
@@ -41,17 +43,27 @@ class Cache:
             value = load()
         except BaseException as error:
             with self.lock:
-                self.pending.pop(key, None)
+                if self.pending.get(key) is future:
+                    self.pending.pop(key, None)
             future.set_exception(error)
             raise
         with self.lock:
-            self.values[key] = (time.monotonic(), value)
-            self.values.move_to_end(key)
-            while len(self.values) > self.capacity:
-                self.values.popitem(last=False)
-            self.pending.pop(key, None)
+            if generation == self.generation:
+                self.values[key] = (time.monotonic(), value)
+                self.values.move_to_end(key)
+                while len(self.values) > self.capacity:
+                    self.values.popitem(last=False)
+            if self.pending.get(key) is future:
+                self.pending.pop(key, None)
         future.set_result(value)
         return value
+
+
+    def clear(self):
+        with self.lock:
+            self.generation += 1
+            self.values.clear()
+            self.pending.clear()
 
 
 REPOSITORIES = Cache(600, 1)
@@ -141,8 +153,121 @@ def detail(params):
                 "repository": {"nameWithOwner": repo}, "isDraft": data.get("draft", False),
                 "base": data.get("base", {}).get("ref"), "head": data.get("head", {}).get("ref"),
                 "additions": data.get("additions"), "deletions": data.get("deletions"),
+                "sha": data.get("head", {}).get("sha"), "mergeable": data.get("mergeable"),
+                "mergeableState": data.get("mergeable_state"), "requestedReviewers": data.get("requested_reviewers", []),
                 "comments": data.get("comments", 0)}
     return DETAILS.get((kind, repo.casefold(), number), load, params.get("refresh") == "1")
+
+
+def api(path, method="GET", payload=None, paginate=False):
+    args = ["gh", "api", "--hostname", "github.com", "-H", "Accept: application/vnd.github.full+json", path]
+    if paginate:
+        args += ["--paginate", "--slurp"]
+    if method != "GET":
+        args += ["--method", method, "--input", "-"]
+    proc = subprocess.run(args, input=json.dumps(payload) if payload is not None else None,
+                          capture_output=True, text=True, timeout=60)
+    if proc.returncode:
+        raise ValueError(proc.stderr.strip() or "GitHub request failed.")
+    data = json.loads(proc.stdout) if proc.stdout.strip() else {}
+    if paginate:
+        return [row for page in data for row in page]
+    return data
+
+
+def context(params):
+    kind, repo, number = identity(params)
+    def load():
+        jobs = {"comments": lambda: api(f"repos/{repo}/issues/{number}/comments?per_page=100", paginate=True),
+                "repository": lambda: api(f"repos/{repo}"), "viewer": lambda: api("user")}
+        if kind == "prs":
+            pr = api(f"repos/{repo}/pulls/{number}")
+            sha = pr["head"]["sha"]
+            jobs.update({"reviews": lambda: api(f"repos/{repo}/pulls/{number}/reviews?per_page=100", paginate=True),
+                         "commits": lambda: api(f"repos/{repo}/pulls/{number}/commits?per_page=100", paginate=True),
+                         "checks": lambda: api(f"repos/{repo}/commits/{sha}/check-runs?per_page=100"),
+                         "statuses": lambda: api(f"repos/{repo}/commits/{sha}/status")})
+        def run(pair):
+            key, task = pair
+            try:
+                return key, task()
+            except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+                return key, {"error": str(error)}
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            return dict(pool.map(run, jobs.items()))
+    return DETAILS.get(("context", kind, repo, number), load, params.get("refresh") == "1")
+
+
+def files(params):
+    kind, repo, number = identity(params)
+    if kind != "prs":
+        raise ValueError("Only pull requests have changes.")
+    page = int(params.get("page", "1"))
+    if not 1 <= page <= 100:
+        raise ValueError("Invalid page.")
+    return DETAILS.get(("files", repo, number, page), lambda: api(f"repos/{repo}/pulls/{number}/files?per_page=30&page={page}"), params.get("refresh") == "1")
+
+
+def text_field(params, name, required=False, limit=65000):
+    value = params.get(name, "")
+    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
+        raise ValueError(f"Enter a valid {name}.")
+    return value
+
+
+def mutate(params):
+    action = params.get("action")
+    repo = params.get("repo")
+    if not isinstance(repo, str) or not SLUG.fullmatch(repo):
+        raise ValueError("Choose a repository (owner/name).")
+    if action in ("create_pr", "create_issue"):
+        payload = {"title": text_field(params, "title", True, 256), "body": text_field(params, "body")}
+        if action == "create_pr":
+            payload.update({"head": text_field(params, "head", True, 255), "base": text_field(params, "base", True, 255), "draft": params.get("draft") is True})
+        result = api(f"repos/{repo}/{'pulls' if action == 'create_pr' else 'issues'}", "POST", payload)
+    else:
+        kind, repo, number = identity(params)
+        issue_path = f"repos/{repo}/issues/{number}"
+        pr_path = f"repos/{repo}/pulls/{number}"
+        if action == "comment":
+            result = api(issue_path + "/comments", "POST", {"body": text_field(params, "body", True)})
+        elif action in ("close", "reopen"):
+            result = api(pr_path if kind == "prs" else issue_path, "PATCH", {"state": "closed" if action == "close" else "open"})
+        elif action == "edit":
+            result = api(pr_path if kind == "prs" else issue_path, "PATCH", {"title": text_field(params, "title", True, 256), "body": text_field(params, "body")})
+        elif kind == "prs" and action in ("review", "merge"):
+            sha = params.get("sha")
+            if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40,64}", sha):
+                raise ValueError("Refresh the pull request before continuing.")
+            current = api(pr_path)
+            if current["head"]["sha"] != sha:
+                raise ValueError("New commits were pushed. Refresh and review the latest changes first.")
+            if current["state"] != "open":
+                raise ValueError("This pull request is no longer open.")
+            if action == "merge":
+                method = params.get("method", "squash")
+                if method not in ("merge", "squash", "rebase") or current.get("draft"):
+                    raise ValueError("Select an available merge method for a ready pull request.")
+                result = api(pr_path + "/merge", "PUT", {"sha": sha, "merge_method": method})
+                if not result.get("merged"):
+                    raise ValueError(result.get("message", "GitHub could not merge this pull request."))
+            else:
+                event = params.get("event")
+                if event not in ("APPROVE", "REQUEST_CHANGES", "COMMENT"):
+                    raise ValueError("Choose a review type.")
+                body = text_field(params, "body", event != "APPROVE")
+                result = api(pr_path + "/reviews", "POST", {"event": event, "body": body, "commit_id": sha})
+        elif kind == "prs" and action == "request_review":
+            reviewers = text_field(params, "reviewers", True, 1000).split(",")
+            reviewers = [login.strip() for login in reviewers if login.strip()]
+            if not reviewers or any(not re.fullmatch(r"[A-Za-z0-9-]{1,39}", login) for login in reviewers):
+                raise ValueError("Enter comma-separated GitHub usernames.")
+            result = api(pr_path + "/requested_reviewers", "POST", {"reviewers": reviewers})
+        else:
+            raise ValueError("Unknown GitHub action.")
+    LISTS.clear()
+    DETAILS.clear()
+    return {"ok": True, "number": result.get("number"), "url": result.get("html_url")}
 
 
 def open_item(params):
@@ -175,19 +300,20 @@ class Panel(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         url = urlsplit(self.path)
-        if url.path in ("/items", "/detail"):
+        if url.path in ("/items", "/detail", "/context", "/files", "/repos"):
             if self.headers.get("X-GX-Panel") != "github":
                 self.send_error(403)
                 return
             try:
-                load = items if url.path == "/items" else detail
+                load = {"/items": items, "/detail": detail, "/context": context, "/files": files,
+                        "/repos": lambda _: {"repositories": repositories()}}[url.path]
                 body = load({key: values[-1] for key, values in parse_qs(url.query).items()})
                 self.reply(200, "application/json", json.dumps(body).encode())
             except (ValueError, OSError, subprocess.TimeoutExpired) as error:
                 self.reply(502, "application/json", json.dumps({"error": str(error)}).encode())
             return
         assets = {"/": ("index.html", "text/html"), "/workspace.css": ("workspace.css", "text/css"),
-                  "/workspace.js": ("workspace.js", "text/javascript")}
+                  "/workspace.js": ("workspace.js", "text/javascript"), "/features.js": ("features.js", "text/javascript")}
         if url.path not in assets:
             self.send_error(404)
             return
@@ -200,17 +326,17 @@ class Panel(BaseHTTPRequestHandler):
         if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}" or self.headers.get("X-GX-Panel") != "github":
             self.send_error(403)
             return
-        if self.path != "/open":
+        if self.path not in ("/open", "/action"):
             self.send_error(404)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 2048:
+            if not 0 < size <= 300000:
                 raise ValueError("Invalid request size.")
             params = json.loads(self.rfile.read(size))
             if not isinstance(params, dict):
                 raise ValueError("Invalid request.")
-            self.reply(200, "application/json", json.dumps(open_item(params)).encode())
+            self.reply(200, "application/json", json.dumps((mutate if self.path == "/action" else open_item)(params)).encode())
         except (ValueError, OSError, subprocess.TimeoutExpired) as error:
             self.reply(400, "application/json", json.dumps({"error": str(error)}).encode())
 

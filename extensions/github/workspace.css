@@ -94,3 +94,48 @@ h1 { font-size: 1.3em; line-height: 1.45; font-weight: 500; margin: .6em 0; over
 .detail-meta { overflow-wrap: anywhere; }
 @media (max-width: 350px) { .workspace { padding-inline: .3em; } .row { gap: .45em; } .metrics { font-size: .8em; } .tabs button { padding-inline: .5em; } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+/* Summary, changes and activity share the host's colors in both themes. */
+.item-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.5em; margin:0 0 1em; }
+.button.primary { background:var(--text); color:var(--bg); }
+.button.primary:hover { opacity:.85; }
+.detail-tabs { display:inline-flex; border-radius:2em; padding:.2em; background:var(--surface); margin-bottom:1.5em; }
+.detail-tabs button { font:inherit; border:0; border-radius:2em; padding:.45em .9em; background:transparent; color:var(--muted); }
+.detail-tabs button[aria-pressed=true] { background:var(--hover); color:var(--text); }
+#diff-total { color:var(--positive); font-size:.9em; }
+.checks-card { border:1px solid var(--line); border-radius:1em; padding:1em 1.2em; margin:1.5em 0; background:var(--surface); }
+.review-line { padding-bottom:.7em; margin-bottom:.7em; border-bottom:1px solid var(--line); color:var(--muted); }
+.check-details summary { cursor:pointer; }
+.check-line { display:flex; align-items:center; justify-content:space-between; gap:1em; padding:.5em 0; }
+.section-heading { display:flex; justify-content:space-between; align-items:center; gap:1em; }
+.section-heading h2 { font-size:1.15em; font-weight:600; }
+.timeline-section { margin-top:2em; padding-top:1.3em; border-top:1px solid var(--line); }
+.activity-card { border:1px solid var(--line); border-radius:1em; padding:1em 1.2em; margin:.75em 0; }
+.activity-card.commits { border-radius:2em; }
+.activity-heading { display:flex; flex-wrap:wrap; gap:.5em 1em; font-weight:500; }
+.activity-heading time { font-weight:400; font-size:.85em; }
+.activity-card .description { border:0; padding:0; margin-top:.8em; }
+.muted { color:var(--muted); }
+.comment-form { margin:1.5em 0; border:1px solid var(--line); border-radius:1em; padding:1em; }
+textarea, .form-field input { display:block; width:100%; font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:.6em; padding:.75em; margin:.5em 0; }
+textarea { resize:vertical; min-height:5em; }
+textarea:focus-visible, .form-field input:focus-visible { outline:2px solid var(--accent); }
+.composer-footer { display:flex; justify-content:flex-end; align-items:center; gap:1em; margin-top:.8em; }
+#comment-status { margin-right:auto; color:var(--muted); font-size:.9em; }
+#compose-dialog { width:min(580px,calc(100vw - 32px)); max-height:90vh; overflow-y:auto; border:1px solid var(--line); border-radius:1em; padding:1.4em; color:var(--text); background:var(--bg); }
+#compose-dialog::backdrop { background:rgb(0 0 0 / 40%); }
+#compose-help { white-space:pre-wrap; line-height:1.5; }
+.form-field { display:block; margin:.9em 0; }
+.form-field select { display:block; width:100%; max-width:none; margin-top:.5em; }
+.file-card { border:1px solid var(--line); border-radius:.6em; margin:1em 0; overflow:hidden; }
+.file-card summary { padding:.8em; background:var(--surface); cursor:pointer; overflow-wrap:anywhere; }
+.patch { margin:0; overflow-x:auto; font-family:var(--gx-mono,ui-monospace,monospace); font-size:.88em; line-height:1.65; padding:.8em 0; }
+.patch span { display:block; padding:0 .8em; min-height:1.65em; white-space:pre; }
+.patch .added { background:color-mix(in srgb,var(--positive) 12%,transparent); color:var(--positive); }
+.patch .removed { background:color-mix(in srgb,var(--danger) 12%,transparent); color:var(--danger); }
+.patch .hunk { background:var(--surface); color:var(--muted); }
+@media(max-width:440px) { .item-actions { justify-content:flex-start; } .section-heading { flex-wrap:wrap; } .detail-content { padding-inline:.3em; } }
+.detail-content { max-width:1000px; margin-inline:auto; }
+.item-actions { float:right; }
+.item-actions .button { border:1px solid var(--line); border-radius:2em; padding:.45em .9em; }
+.detail-repo { clear:both; }
+@media(max-width:760px) { .item-actions { float:none; } }

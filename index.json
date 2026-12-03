@@ -14,7 +14,8 @@
         "extensions/github/server.py",
         "extensions/github/index.html",
         "extensions/github/workspace.css",
-        "extensions/github/workspace.js"
+        "extensions/github/workspace.js",
+        "extensions/github/features.js"
       ],
       "server": {
         "command": "python3",

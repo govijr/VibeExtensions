@@ -161,6 +161,7 @@ function paintDetail(item) {
   body.classList.toggle("formatted", Boolean(item.bodyHtml));
   if (item.bodyHtml) body.replaceChildren(formattedBody(item.bodyHtml));
   else body.textContent = item.body === undefined ? "" : item.body || "No description provided.";
+  if (typeof enhanceDetail === "function") enhanceDetail(item);
 }
 
 function formattedBody(html) {
@@ -268,7 +269,7 @@ function applyFilters() {
   views[kind].scroll = 0;
   load();
 }
-document.querySelector("form").addEventListener("submit", (event) => { event.preventDefault(); applyFilters(); });
+document.querySelector(".filters").addEventListener("submit", (event) => { event.preventDefault(); applyFilters(); });
 $("query").addEventListener("search", () => { if (!$("query").value) applyFilters(); });
 $("state").addEventListener("change", applyFilters);
 $("refresh").addEventListener("click", () => load(true));
@@ -291,5 +292,5 @@ $("open-github").addEventListener("click", async () => {
     $("open-github").disabled = false;
   }
 });
-document.addEventListener("keydown", (event) => { if (event.key === "Escape" && selected) load(false, true); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && selected && !document.querySelector("dialog[open]")) load(false, true); });
 load();
