@@ -2,6 +2,7 @@
   "extensions": [
     {
       "id": "github",
+      "icon": "extensions/github/icon.svg",
       "name": "GitHub",
       "description": "Browse issues and pull requests across the repositories available to your GitHub CLI account.",
       "author": "gx",
